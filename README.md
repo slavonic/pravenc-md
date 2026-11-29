@@ -59,7 +59,9 @@ This walks the encyclopedia's [article listing](https://pravenc.ru/list.html), p
 python scripts/batch_scrape.py
 ```
 
-This reads `article_urls.txt` and, for each URL, downloads the article and converts it to Markdown in `articles/`. **If a Markdown file for that article already exists it is skipped**, so re-running only fetches articles that are new since the last run. Options: `--out-dir` for a different destination and `--delay` to change the pause between requests (0.5 s by default — please keep a courteous delay).
+This reads `article_urls.txt` and, for each URL, downloads the article and converts it to Markdown in `articles/`. **If a Markdown file for that article already exists it is skipped** (unless `--force` is given), so re-running only fetches articles that are new since the last run. Options: `--force` to re-download and overwrite existing articles, `--out-dir` for a different destination, and `--delay` to change the pause between requests (0.5 s by default — please keep a courteous delay).
+
+`--force` applies to every URL in the input file, so to refresh only some articles, pass a file listing just those URLs. An overwritten file is fresh scraper output: any later processing, such as local article links or the Church Slavonic conversion, is lost until those steps are run again. Its `downloaded_at` value also changes, so it will appear as modified in the next [update manifest](#releases-and-update-manifests) even if the article text is the same. If a download fails, the existing file is left as it was.
 
 To fetch a single article instead of the whole list:
 

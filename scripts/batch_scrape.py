@@ -14,7 +14,7 @@ from _paths import ARTICLES_DIR, ARTICLE_URLS_FILE, SCRIPTS_DIR
 from scrape_pravenc import url_to_basename
 
 
-def process_urls_from_file(url_file: str, output_dir: str = str(ARTICLES_DIR), delay: float = 0.5) -> int:
+def process_urls_from_file(url_file: str, output_dir: str = str(ARTICLES_DIR), delay: float = 0.5, force: bool = False) -> int:
     """Process all URLs from a file using the scraper."""
     url_file_path = Path(url_file)
     
@@ -37,6 +37,8 @@ def process_urls_from_file(url_file: str, output_dir: str = str(ARTICLES_DIR), d
     print(f"Processing {len(urls)} URLs from: {url_file}")
     print(f"Output directory: {output_dir}")
     print(f"Delay between requests: {delay}s")
+    if force:
+        print("Force: existing articles will be overwritten")
     print("-" * 50)
     
     successful = 0
@@ -47,7 +49,7 @@ def process_urls_from_file(url_file: str, output_dir: str = str(ARTICLES_DIR), d
             print(f"[{i}/{len(urls)}] Processing: {url}")
 
             existing = Path(output_dir) / f"{url_to_basename(url)}.md"
-            if existing.exists():
+            if not force and existing.exists():
                 print(f"    - Skipped (already exists): {existing}")
                 successful += 1
                 continue
@@ -89,9 +91,11 @@ def main(argv=None) -> int:
                         help="File containing article URLs, one per line (default: article_urls.txt)")
     parser.add_argument("--out-dir", default=str(ARTICLES_DIR), help="Directory to save the Markdown files")
     parser.add_argument("--delay", type=float, default=0.5, help="Delay between requests in seconds (default: 0.5)")
+    parser.add_argument("--force", action="store_true",
+                        help="Re-download and overwrite articles that already exist on disk")
     args = parser.parse_args(argv)
     
-    return process_urls_from_file(args.url_file, args.out_dir, args.delay)
+    return process_urls_from_file(args.url_file, args.out_dir, args.delay, args.force)
 
 
 if __name__ == "__main__":
