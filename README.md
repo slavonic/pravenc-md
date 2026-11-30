@@ -182,7 +182,15 @@ The site uses the same approach for other non-Cyrillic scripts. Each script is s
 
 The encodings were read from a sample of 60 article pages, and the fonts named in the site's stylesheet. None of these has a mapping yet, so the converter leaves their spans as they are. To add one, make a spreadsheet like the Kiprian one keyed by the font's code points, build it with `build_pua_mapping.py SHEET --out data/<name>.json`, and add the font ID to `FONT_MAPS` in the converter. Each entry in `FONT_MAPS` also names the class of the output span. A `lang` attribute is not written yet. The ASCII-encoded fonts work the same way, keyed by the ASCII code point (`0061` for `a`).
 
-Some words are drawn from an SVG glyph sprite instead of a font, so they have no character codes at all. The scraper keeps those as `<span class="legacy-glyphs" data-font-id="…" data-glyphs="34 60 97">`, the glyph indices in the font, which could be mapped to characters through the font's own tables. This is common for 26150 and occasional for Syriac and Hebrew.
+To see the glyphs while filling in a sheet, download the site's fonts:
+
+```bash
+python scripts/download_legacy_fonts.py
+```
+
+This saves each font as `.woff` and `.ttf` in `data/char-maps/fonts/`. That folder is git-ignored, because the fonts are third-party. Install the `.ttf` and set a column of the sheet in it to see each code point's glyph. The code points are the same ones the articles use: `U+F020`–`U+F0FF` for the Hebrew (HR Times 97), Syriac, Arabic, Ge'ez and transliteration fonts, and plain ASCII for Hebraica, Coptic, Shalom, Sanskrit and Glagolitic. Add `--sprites PAGE.html …` to also fetch the SVG glyph sprites those pages use.
+
+Some words are drawn from an SVG glyph sprite instead of a font, so they have no character codes at all. The scraper keeps those as `<span class="legacy-glyphs" data-font-id="…" data-glyphs="34 60 97">`, the glyph indices in the font, which map to code points through the font's glyph order, so the font's mapping covers them too. This is common for 26150 and occasional for Syriac and Hebrew.
 
 **Articles scraped before the marker spans were kept have lost this information.** In them, the `U+F0xx` fonts all look alike, and the ASCII-encoded ones are indistinguishable from Latin text: Hebrew `laynd` in [articles/171183.md](articles/171183.md) is an example. They need re-scraping (`batch_scrape.py --force`) before these scripts can be converted.
 
