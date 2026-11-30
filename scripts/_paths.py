@@ -14,3 +14,5 @@ CHAR_MAPS_DIR = DATA_DIR / "char-maps"
 
 ARTICLE_URLS_FILE = REPO_ROOT / "article_urls.txt"
 CU_MAPPING_FILE = DATA_DIR / "cu.json"
+KIPRIAN_PUA_SHEET = CHAR_MAPS_DIR / "kiprian_pua_map.ods"
+KIPRIAN_PUA_MAPPING_FILE = DATA_DIR / "kiprian_pua.json"

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import datetime as dt
+import html as html_lib
 import re
 import sys
 from pathlib import Path
@@ -358,6 +359,51 @@ def absolutize_urls(element: BeautifulSoup, base_url: str) -> None:
                         src["src"] = absolute_url
 
 
+LEGACY_TOKEN = "QQLEGACYFONT{}QQ"
+LEGACY_TOKEN_RE = re.compile(r"QQLEGACYFONT(\d+)QQ")
+
+
+def protect_legacy_fonts(content_el: BeautifulSoup) -> list:
+    """Replace legacy-font runs with inert placeholder tokens before Markdown conversion.
+
+    The site renders non-Cyrillic scripts (Church Slavonic, Hebrew, Syriac, ...) in legacy
+    fonts: the text is the font's own byte codes, either shifted into the Private Use Area
+    (U+E0xx for Kiprian, U+F0xx for most others) or left as plain ASCII. Which script it
+    is can only be told from the element's data-font-id, which markdownify would discard,
+    and markdownify would also escape ASCII payloads. So each run is swapped for a token
+    here and restored as a marker span by restore_legacy_fonts().
+
+    Returns the list of marker spans, indexed by token number.
+    """
+    markers = []
+    # Only outer elements carry data-font-id; inner *-ink glyph spans are taken with them.
+    for el in content_el.find_all(attrs={"data-font-id": True}):
+        classes = el.get("class") or []
+        if not any(c.startswith("cs-") for c in classes):
+            continue
+        font_id = el["data-font-id"]
+        if el.name == "svg":
+            # Drawn from an SVG glyph sprite: no character codes, only the font's glyph indices.
+            glyphs = [m.group(1) for use in el.find_all("use")
+                      if (m := re.search(r"-g(\d+)$", use.get("href") or use.get("xlink:href") or ""))]
+            marker = (f'<span class="legacy-glyphs" data-font-id="{font_id}" '
+                      f'data-glyphs="{" ".join(glyphs)}"></span>')
+        else:
+            text = el.get_text()
+            if "cs-kiprian-text" not in classes and "cs-legacy-ttf" not in classes:
+                # Ink boxes position each glyph absolutely; the padding around them is not text.
+                text = text.strip()
+            marker = (f'<span class="legacy-font" data-font-id="{font_id}">'
+                      f'{html_lib.escape(text, quote=False)}</span>')
+        el.replace_with(LEGACY_TOKEN.format(len(markers)))
+        markers.append(marker)
+    return markers
+
+
+def restore_legacy_fonts(text: str, markers: list) -> str:
+    return LEGACY_TOKEN_RE.sub(lambda m: markers[int(m.group(1))], text)
+
+
 def extract_fields(html: str, base_url: str) -> dict:
     soup = BeautifulSoup(html, "html.parser")
 
@@ -371,6 +417,7 @@ def extract_fields(html: str, base_url: str) -> dict:
 
     # Make URLs absolute inside the content block before converting to Markdown
     absolutize_urls(content_el, base_url)
+    legacy_markers = protect_legacy_fonts(content_el)
 
     article_title = title_el.get_text(strip=True) if title_el else ""
     
@@ -411,6 +458,7 @@ def extract_fields(html: str, base_url: str) -> dict:
 
     # Process content with references in place
     content_md = process_content_with_references(content_el, base_url)
+    content_md = restore_legacy_fonts(content_md, legacy_markers)
 
     return {
         "article_title": article_title,
