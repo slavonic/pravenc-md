@@ -208,5 +208,6 @@ __marimo__/
 
 article_urls.txt
 data/unresolved_links.txt
+data/unmapped_codes.txt
 # Site fonts, downloaded by scripts/download_legacy_fonts.py (third-party, not redistributed)
 data/char-maps/fonts/

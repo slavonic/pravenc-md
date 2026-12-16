@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Script to batch process article URLs using the scraper.
-Reads URLs from a file and processes them one by one.
+Reads URLs from a file and processes them one by one, then converts text set in the
+site's legacy fonts to Unicode (see convert_church_slavonic_to_unicode.py).
 """
 
 import argparse
@@ -11,6 +12,7 @@ import time
 from pathlib import Path
 
 from _paths import ARTICLES_DIR, ARTICLE_URLS_FILE, SCRIPTS_DIR
+from convert_church_slavonic_to_unicode import convert_files
 from scrape_pravenc import url_to_basename
 
 
@@ -57,7 +59,7 @@ def process_urls_from_file(url_file: str, output_dir: str = str(ARTICLES_DIR), d
             # Run the scraper for this URL
             result = subprocess.run([
                 sys.executable, str(SCRIPTS_DIR / "scrape_pravenc.py"),
-                "--out-dir", output_dir, 
+                "--raw", "--out-dir", output_dir,
                 url
             ], capture_output=True, text=True)
             
@@ -93,9 +95,21 @@ def main(argv=None) -> int:
     parser.add_argument("--delay", type=float, default=0.5, help="Delay between requests in seconds (default: 0.5)")
     parser.add_argument("--force", action="store_true",
                         help="Re-download and overwrite articles that already exist on disk")
+    parser.add_argument("--raw", action="store_true",
+                        help="Do not convert text set in the site's legacy fonts to Unicode afterwards")
     args = parser.parse_args(argv)
     
-    return process_urls_from_file(args.url_file, args.out_dir, args.delay, args.force)
+    status = 1
+    try:
+        status = process_urls_from_file(args.url_file, args.out_dir, args.delay, args.force)
+    except KeyboardInterrupt:
+        print("\nInterrupted; converting what has been downloaded")
+    if not args.raw:
+        # Every article in the folder, not only the new ones: this also picks up articles left
+        # over from an interrupted run, and passages whose codes have been mapped since.
+        print("Converting legacy fonts to Unicode")
+        status = convert_files(sorted(Path(args.out_dir).glob("*.md")), report=True) or status
+    return status
 
 
 if __name__ == "__main__":

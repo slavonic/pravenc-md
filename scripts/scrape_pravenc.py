@@ -383,10 +383,13 @@ def protect_legacy_fonts(content_el: BeautifulSoup) -> list:
             continue
         font_id = el["data-font-id"]
         if el.name == "svg":
-            # Drawn from an SVG glyph sprite: no character codes, only the font's glyph indices.
+            # Drawn from an SVG glyph sprite: no character codes, only positions in the sprite.
+            # They mean nothing without the sprite's version, which is in its file name.
             glyphs = [m.group(1) for use in el.find_all("use")
                       if (m := re.search(r"-g(\d+)$", use.get("href") or use.get("xlink:href") or ""))]
-            marker = (f'<span class="legacy-glyphs" data-font-id="{font_id}" '
+            sprite = re.search(r"legacy-glyphs-\d+-([0-9a-f]+)\.svg", str(el))
+            version = f'data-sprite="{sprite.group(1)}" ' if sprite else ""
+            marker = (f'<span class="legacy-glyphs" data-font-id="{font_id}" {version}'
                       f'data-glyphs="{" ".join(glyphs)}"></span>')
         else:
             text = el.get_text()
@@ -503,6 +506,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Download and convert a Pravenc article to Markdown with YAML front matter")
     parser.add_argument("url", nargs="?", default="https://pravenc.ru/text/62806.html", help="Article URL to download")
     parser.add_argument("--out-dir", default=str(ARTICLES_DIR), help="Directory to save the Markdown file")
+    parser.add_argument("--raw", action="store_true",
+                        help="Keep text set in the site's legacy fonts as marker spans instead of converting it to Unicode")
     args = parser.parse_args(argv)
 
     # Single article download
@@ -520,6 +525,9 @@ def main(argv=None) -> int:
         base_name = url_to_basename(url)
         out_path = save_markdown(Path(args.out_dir), base_name, front_matter, fields["content_md"])
         print(str(out_path))
+        if not args.raw:
+            from convert_church_slavonic_to_unicode import convert_files
+            convert_files([out_path])
         return 0
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)

@@ -9,9 +9,9 @@ This repository contains the articles published in the [electronic version of th
 | Path | Contents |
 | --- | --- |
 | [articles/](articles/) | The converted articles, one Markdown file per article. |
-| [scripts/](scripts/) | All Python scripts (scraping pipeline and Church Slavonic / Syriac utilities). |
-| [data/](data/) | The character mapping used by the converters, plus a stylesheet and example page. |
-| [data/char-maps/](data/char-maps/) | Working files for building character mappings: extracted code lists and the HTML mapping sheets. |
+| [scripts/](scripts/) | All Python scripts (scraping pipeline, conversion of legacy fonts to Unicode, and utilities). |
+| [data/](data/) | The character mappings the converter reads (one JSON file per font), the link cache, and a stylesheet and example page for Church Slavonic. |
+| [data/char-maps/](data/char-maps/) | The mapping sheets, one per legacy font, that the JSON files are built from, with the tables for SVG words and right-to-left word order. |
 | [.github/workflows/](.github/workflows/) | CI: emits a manifest of changed articles on each release tag. |
 
 ## Article format
@@ -29,7 +29,7 @@ downloaded_at: '2026-07-27T17:51:24Z'
 ---
 ```
 
-The body preserves the article's headings (Источники, Литература, and so on), cross-references as links to `pravenc.ru`, and footnote-style references. Church Slavonic passages appear as `<span class="cu">…</span>` once converted (see [Church Slavonic text](#church-slavonic-text) below). Text in other non-Cyrillic scripts that the site sets in legacy fonts appears as `<span class="legacy-font" data-font-id="…">…</span>` (see [Other scripts](#other-scripts)).
+The body preserves the article's headings (Источники, Литература, and so on), cross-references as links to `pravenc.ru`, and footnote-style references. Church Slavonic passages appear as `<span class="cu">…</span>` once converted (see [Church Slavonic text](#church-slavonic-text) below). Other text that the site sets in legacy fonts (Hebrew, Syriac, Arabic, Ge'ez, Coptic, Glagolitic, romanized text) is converted too: most of it is wrapped in a span of its own class, and romanized text is plain text (see [Other scripts](#other-scripts)). A `<span class="legacy-font" …>` or `<span class="legacy-glyphs" …>` that is still in an article is a passage that [could not be converted yet](#when-a-new-article-has-unknown-codes).
 
 ## Setup
 
@@ -43,7 +43,7 @@ The scripts resolve their input and output paths relative to the repository, so 
 
 ## Workflow
 
-Refreshing the corpus is a three-step pipeline, run in order.
+Refreshing the corpus is a pipeline of three commands, run in order. The second one both downloads the articles and converts their legacy fonts to Unicode.
 
 ### 1. Collect the article URLs
 
@@ -53,7 +53,7 @@ python scripts/extract_urls.py
 
 This walks the encyclopedia's [article listing](https://pravenc.ru/list.html), page by page, and writes every article URL it finds to `article_urls.txt`. The number of listing pages is read from the site's own pagination block on each run, so it keeps up automatically as new articles are published; pass `--start-page` / `--end-page` to override the range, or `--output` to write elsewhere.
 
-### 2. Download and convert the articles
+### 2. Download the articles and convert their legacy fonts
 
 ```bash
 python scripts/batch_scrape.py
@@ -61,13 +61,19 @@ python scripts/batch_scrape.py
 
 This reads `article_urls.txt` and, for each URL, downloads the article and converts it to Markdown in `articles/`. **If a Markdown file for that article already exists it is skipped** (unless `--force` is given), so re-running only fetches articles that are new since the last run. Options: `--force` to re-download and overwrite existing articles, `--out-dir` for a different destination, and `--delay` to change the pause between requests (0.5 s by default — please keep a courteous delay).
 
-`--force` applies to every URL in the input file, so to refresh only some articles, pass a file listing just those URLs. An overwritten file is fresh scraper output: any later processing, such as local article links or the Church Slavonic conversion, is lost until those steps are run again. Its `downloaded_at` value also changes, so it will appear as modified in the next [update manifest](#releases-and-update-manifests) even if the article text is the same. If a download fails, the existing file is left as it was.
+**Legacy fonts.** The site sets Church Slavonic, Hebrew, Syriac and other scripts in fonts with their own encodings. Once the downloads are done (or interrupted with Ctrl-C), the script converts these passages to Unicode, as described under [Church Slavonic text](#church-slavonic-text) and [Other scripts](#other-scripts). It goes over every article in the folder, so it also picks up anything an earlier run left unconverted; this takes under a minute. `--raw` skips it.
+
+**Read the end of the output.** If it says `NOT CONVERTED`, a new article uses something the mappings do not cover; see [When a new article has unknown codes](#when-a-new-article-has-unknown-codes). The other articles are finished, and step 3 can be run either way.
+
+`--force` applies to every URL in the input file, so to refresh only some articles, pass a file listing just those URLs. An overwritten file is fresh scraper output: its local article links are lost until step 3 is run again, and so are any corrections made by hand. Its `downloaded_at` value also changes, so it will appear as modified in the next [update manifest](#releases-and-update-manifests) even if the article text is the same. If a download fails, the existing file is left as it was.
 
 To fetch a single article instead of the whole list:
 
 ```bash
 python scripts/scrape_pravenc.py https://pravenc.ru/text/62806.html
 ```
+
+This converts the legacy fonts as well, unless `--raw` is given.
 
 ### 3. Link the articles to each other
 
@@ -127,7 +133,7 @@ The encyclopedia does not publish Church Slavonic as Unicode. It sets it in a le
 | Form in the Markdown | Where it comes from |
 | --- | --- |
 | `<span class="legacy-font" data-font-id="26526">…</span>` | Current scrapes. The site sends `<span class="cs-kiprian-text" data-font-id="26526">` holding HTML entities in the Private Use Area (`&#xE0CF;` and so on: the font byte plus `0xE000`). The scraper keeps the font ID in a marker span. |
-| Bare `U+E0xx` characters, with no span | Scrapes made before the scraper kept the marker spans, which is the current state of `articles/`. No other font on the site uses `U+E0xx`, so these runs can still be recognized. |
+| Bare `U+E0xx` characters, with no span | Scrapes made before the scraper kept the marker spans (none are left in `articles/` since the December 2026 recrawl). No other font on the site uses `U+E0xx`, so these runs can still be recognized. |
 | `![](https://pravenc.ru/char/26526/xd1xe51/image.png)` | The site's original scheme: one image per passage, with the font bytes spelled out in the URL, as `xHH` or as a literal ASCII character (`xd1xe51` is `D1 E5 31`). |
 
 Fonts 26526 and 26528 share the same encoding.
@@ -146,12 +152,20 @@ This writes [data/kiprian_pua.json](data/kiprian_pua.json). It needs no spreadsh
 
 ### Converting
 
+`batch_scrape.py` and `scrape_pravenc.py` do this themselves. Run it separately after editing a mapping sheet, or on articles scraped with `--raw`:
+
 ```bash
 python scripts/convert_church_slavonic_to_unicode.py --dry-run
 python scripts/convert_church_slavonic_to_unicode.py
 ```
 
-With no file arguments it processes all of `articles/`. It prints how many runs of each form it converted, the marker spans it left alone because their font has no mapping yet, and any code points missing from the mapping. Those are left visible in the text as `[E0NN]`. Converted text is already wrapped in `cu` spans and is not touched again, so the script is safe to re-run, for example after a `--force` re-scrape.
+With no file arguments it processes all of `articles/`. To review the result first, add `--out DIR`, which writes the converted files there and leaves `articles/` alone. Converted text is not touched again, so the script is safe to re-run. **It also means that correcting a mapping does not change articles already converted**: those have to be scraped again with `--force` (or restored from a commit that has the original codes) and converted again.
+
+The script converts this and all the fonts under [Other scripts](#other-scripts) in one run. It stops without converting anything if a sheet has been edited but not rebuilt. At the end it lists:
+
+- `NOT CONVERTED`: passages with something unknown in them, also written to `data/unmapped_codes.txt` with their context ([what to do](#when-a-new-article-has-unknown-codes));
+- right-to-left phrases whose word order looks doubtful;
+- letters missing on the site itself.
 
 [scripts/convert_div_to_span.py](scripts/convert_div_to_span.py) is a one-off fix-up from an earlier version, which rewrites `<div class="cu">` to `<span class="cu">` so the passages sit inline in the surrounding paragraph.
 
@@ -161,26 +175,65 @@ Church Slavonic needs a font with the required combining marks, such as [Ponomar
 
 ## Other scripts
 
-The site uses the same approach for other non-Cyrillic scripts. Each script is set in a legacy font, identified by the `data-font-id` attribute, and each font has its own encoding. The scraper keeps every such run as a marker span, so the original codes and the font are preserved for later conversion:
+The site uses the same approach for other non-Cyrillic scripts. Each script is set in a legacy font, identified by the `data-font-id` attribute, and each font has its own encoding. The scraper keeps every such run as a marker span holding the original codes, and [scripts/convert_church_slavonic_to_unicode.py](scripts/convert_church_slavonic_to_unicode.py) converts them along with the Church Slavonic:
 
 ```html
 <span class="legacy-font" data-font-id="26062">…</span>
 ```
 
-| Font ID | Site's font | Script | Encoding |
-| --- | --- | --- | --- |
-| 26526, 26528 | Kiprian | Church Slavonic | `U+E000` + byte (converted, see above) |
-| 26062 | PravencHRTimes97 | Hebrew | `U+F000` + byte |
-| 2712331 | PravencHebraica | Hebrew | plain ASCII |
-| 26088 | PravencShalomOldStyle | Hebrew | not sampled (rare) |
-| 26094 | PravencSyriacEstrangelo | Syriac | `U+F000` + byte |
-| 26272 | PravencArabicNaskh | Arabic | `U+F000` + byte |
-| 26110 | PravencGeezTimes | Ge'ez | `U+F000` + byte |
-| 26150 | PravencTransRoman | Romanized transliteration | `U+F000` + byte |
-| 26056 | PravencCopticLegacy | Coptic | plain ASCII |
-| 26044, 26310 | PravencGlagol, PravencSanskrit1 | Glagolitic, Sanskrit | not sampled |
+| Font ID | Site's font | Script | Encoding | Sheet | Converted to |
+| --- | --- | --- | --- | --- | --- |
+| 26526, 26528 | Kiprian | Church Slavonic | `U+E000` + byte | `kiprian_pua` | `<span class="cu">` (see above) |
+| 26062 | PravencHRTimes97 | Romanized Hebrew, Syriac, etc. (Latin letters) | `U+F000` + byte | `hrtimes97` | plain text |
+| 26150 | PravencTransRoman | Romanized transliteration | `U+F000` + byte | `transroman` | plain text |
+| 26310 | PravencSanskrit1 | Romanized Sanskrit (Latin letters) | mostly ASCII | `sanskrit` | plain text |
+| 2712331 | PravencHebraica | Hebrew | plain ASCII | `hebraica` | `<span class="he" dir="rtl">` |
+| 26088 | PravencShalomOldStyle | Hebrew (one word) | plain ASCII | `shalom` | `<span class="he" dir="rtl">` |
+| 26094 | PravencSyriacEstrangelo | Syriac | `U+F000` + byte | `syriac` | `<span class="syr" dir="rtl">` |
+| 26272 | PravencArabicNaskh | Arabic | `U+F000` + byte | `arabic` | `<span class="ar" dir="rtl">` |
+| 26110 | PravencGeezTimes | Ge'ez | `U+F000` + byte | `geez` | `<span class="gez">` |
+| 26056 | PravencCopticLegacy | Coptic | plain ASCII | `coptic` | `<span class="cop">` |
+| 26044 | PravencGlagol | Glagolitic | mostly ASCII | `glagol` | `<span class="glag">` |
 
-The encodings were read from a sample of 60 article pages, and the fonts named in the site's stylesheet. None of these has a mapping yet, so the converter leaves their spans as they are. To add one, make a spreadsheet like the Kiprian one keyed by the font's code points, build it with `build_pua_mapping.py SHEET --out data/<name>.json`, and add the font ID to `FONT_MAPS` in the converter. Each entry in `FONT_MAPS` also names the class of the output span. A `lang` attribute is not written yet. The ASCII-encoded fonts work the same way, keyed by the ASCII code point (`0061` for `a`).
+Each font's mapping is kept in `data/char-maps/<sheet>_map.ods`. The character is read from the **Result** column: it normally shows what the Unicode column says, and a correction is typed over it. Some rows hold two or more codes (`F0CA F0F1`) that together make one character. The remaining columns (glyph, notes, usage counts, sample words) are there to help with checking. The decoded sample words were filled in once and do not follow later corrections. After editing any sheet, rebuild `data/<sheet>.json`:
+
+```bash
+python scripts/build_pua_mapping.py --all
+```
+
+How the converter treats these fonts:
+
+- **Romanized text** becomes plain text, because most spans are fragments of a word (`Kita` + macron + `b`). The site puts a no-break space after every span, and the converter drops it where the word goes on. The markup does not say which case it is, so this rests on rules and can occasionally join or split a word wrongly.
+- **Hebrew, Syriac and Arabic** are stored in visual order, left to right. The converter reverses both the characters of each word and the words of each phrase. Where the printed edition broke a phrase across two lines, that gives the wrong word order; the correct order of those phrases is listed by article in [data/char-maps/rtl_phrase_order.json](data/char-maps/rtl_phrase_order.json), as the converter's default output and its replacement. If editing a sheet changes one of those phrases, its entry stops applying; the converter lists such entries at the end of its run.
+- **The paerok** in a few Church Slavonic words is drawn from the Glagolitic font. It is moved into the surrounding `cu` span.
+- **Anything unknown** stops the passage from being converted, as described in the next section. The one exception is SVG glyph 0, the site's own missing-glyph box, which becomes `[g0]`, since the letter is lost.
+
+Some words are incomplete on the site itself, mostly in Syriac and Arabic: `المسي` for المسيح, `ܟܒܐ` for ܟܬܒܐ. The letters are missing from the codes the site sends, and were already missing in 2025, so the converter cannot restore them.
+
+### When a new article has unknown codes
+
+The sheets cover every code used in the articles as of December 2026, not every code in the fonts, so a new article can contain one they lack. The converter never guesses. It leaves the passage's marker span exactly as scraped, with the font ID and the original codes, along with any spans directly next to it, because word joins and right-to-left word order depend on the neighbors. Once the missing piece is added, the next run converts it as if the code had always been known.
+
+`data/unmapped_codes.txt` (git-ignored, rewritten by each full run) lists what is missing, with the surrounding text and the passage in `⟦ ⟧`. What to do depends on the entry:
+
+| Entry | What to do |
+| --- | --- |
+| `code F0FA; add it to geez_map.ods` | Add a row to the sheet: the code and its Unicode value, such as `U+12CD`. The Result column can be left empty in a new row. Some codes only mean something together with the one before; for those, put both in the first column (`F0F5 F0FA`). If the code is already there with no character, fill it in or add such a pair. |
+| `new SVG sprite …; run match_svg_glyphs.py` | The site has regenerated the file it draws words from, which can renumber the glyphs. [scripts/match_svg_glyphs.py](scripts/match_svg_glyphs.py) downloads the new file and matches it to the font by comparing outlines. The older version stays listed. Run `download_legacy_fonts.py` first if the fonts are not there. |
+| `SVG glyph … has no font code` | That glyph's outline matched nothing in the font. Look at the passage on the site and edit it by hand, or add the glyph to `svg_glyph_codes.json`. |
+| `not a known font` | The site has started using another font. Make a sheet for it (columns `Code` and `Unicode` are enough), then add its name to `LEGACY_FONT_NAMES` in [scripts/_paths.py](scripts/_paths.py) and its ID to `FONTS` in the converter. |
+| `characters outside any marker` | The site's HTML did not say which font the characters are in, or uses markup the scraper does not recognize. Compare the page with `protect_legacy_fonts()` in [scripts/scrape_pravenc.py](scripts/scrape_pravenc.py). Two stray characters in 1683903 are always listed here. |
+
+To see what a code looks like, use the font files (see below) or open the article on the site. After editing a sheet:
+
+```bash
+python scripts/build_pua_mapping.py --all
+python scripts/convert_church_slavonic_to_unicode.py
+```
+
+If the run lists a right-to-left phrase as doubtful and its order is indeed wrong, correct it in the article, and add it to `rtl_phrase_order.json` so that the correction survives a re-scrape.
+
+### Seeing the glyphs
 
 To see the glyphs while filling in a sheet, download the site's fonts:
 
@@ -188,11 +241,11 @@ To see the glyphs while filling in a sheet, download the site's fonts:
 python scripts/download_legacy_fonts.py
 ```
 
-This saves each font as `.woff` and `.ttf` in `data/char-maps/fonts/`. That folder is git-ignored, because the fonts are third-party. Install the `.ttf` and set a column of the sheet in it to see each code point's glyph. The code points are the same ones the articles use: `U+F020`–`U+F0FF` for the Hebrew (HR Times 97), Syriac, Arabic, Ge'ez and transliteration fonts, and plain ASCII for Hebraica, Coptic, Shalom, Sanskrit and Glagolitic. Add `--sprites PAGE.html …` to also fetch the SVG glyph sprites those pages use.
+This saves each font as `.woff` and `.ttf` in `data/char-maps/fonts/`. That folder is git-ignored, because the fonts are third-party. Install the `.ttf` and set a column of the sheet in it to see each code point's glyph. The code points are the same ones the articles use: `U+F020`–`U+F0FF` for the HR Times 97, Syriac, Arabic, Ge'ez and transliteration fonts, and plain ASCII for Hebraica, Coptic, Shalom, Sanskrit and Glagolitic. Add `--sprites PAGE.html …` to also fetch the SVG glyph sprites those pages use.
 
-Some words are drawn from an SVG glyph sprite instead of a font, so they have no character codes at all. The scraper keeps those as `<span class="legacy-glyphs" data-font-id="…" data-glyphs="34 60 97">`, the glyph indices in the font, which map to code points through the font's glyph order, so the font's mapping covers them too. This is common for 26150 and occasional for Syriac and Hebrew.
+Some words are drawn from an SVG glyph sprite instead of a font, so they have no character codes at all. The scraper keeps those as `<span class="legacy-glyphs" data-font-id="…" data-sprite="…" data-glyphs="34 60 97">`. The numbers are positions in that version of the sprite, **not** in the font file; [data/char-maps/svg_glyph_codes.json](data/char-maps/svg_glyph_codes.json) translates them to the font's codes (matched by comparing outlines), so the font's mapping sheet covers these words too. This is how most Syriac words and most of the marks in 26150 are sent.
 
-**Articles scraped before the marker spans were kept have lost this information.** In them, the `U+F0xx` fonts all look alike, and the ASCII-encoded ones are indistinguishable from Latin text: Hebrew `laynd` in [articles/171183.md](articles/171183.md) is an example. They need re-scraping (`batch_scrape.py --force`) before these scripts can be converted.
+**Articles scraped before the marker spans were kept have lost this information.** In them, the `U+F0xx` fonts all look alike, and the ASCII-encoded ones are indistinguishable from Latin text: Hebrew `laynd` (דניאל) in [articles/171183.md](articles/171183.md) was an example. `articles/` was fully re-scraped in December 2026, so this only matters for older copies, which need `batch_scrape.py --force`.
 
 The image-era tools for collecting codes and building HTML mapping sheets (`extract_all_church_slavonic_codes.py`, `extract_syriac_codes.py`, `create_complete_church_slavonic_mapping.py` and `create_syriac_mapping.py`, writing to [data/char-maps/](data/char-maps/)) work on `/char/` image URLs, which the site no longer serves. They are kept for reference only. The old image codes use the same byte values as the current `U+E0xx` and `U+F0xx` forms (checked for Kiprian and Syriac), so codes collected there carry over. The Syriac sheet, however, was never filled in.
 
