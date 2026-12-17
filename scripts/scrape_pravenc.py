@@ -407,6 +407,20 @@ def restore_legacy_fonts(text: str, markers: list) -> str:
     return LEGACY_TOKEN_RE.sub(lambda m: markers[int(m.group(1))], text)
 
 
+# A line holding nothing but "-" or "=", right below a line of text.
+STRAY_UNDERLINE_RE = re.compile(r"(?<=[^ \t\n])[ \t]*\n {0,3}(-+|=+)[ \t]*$", re.MULTILINE)
+
+
+def join_stray_underlines(text: str) -> str:
+    """Move a dash or equals sign that stands alone on a line to the end of the line above.
+
+    The site breaks lines in mid-sentence, sometimes on both sides of a dash. Markdown reads
+    such a line as a heading underline and turns the whole paragraph above it into a heading.
+    Real headings are written with "#", so nothing legitimate is lost.
+    """
+    return STRAY_UNDERLINE_RE.sub(r" \1", text)
+
+
 def extract_fields(html: str, base_url: str) -> dict:
     soup = BeautifulSoup(html, "html.parser")
 
@@ -462,6 +476,7 @@ def extract_fields(html: str, base_url: str) -> dict:
     # Process content with references in place
     content_md = process_content_with_references(content_el, base_url)
     content_md = restore_legacy_fonts(content_md, legacy_markers)
+    content_md = join_stray_underlines(content_md)
 
     return {
         "article_title": article_title,
