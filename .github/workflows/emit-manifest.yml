@@ -1,14 +1,21 @@
 name: emit-update-manifest
 
+# For each v* tag, publishes a release with the list of articles changed since the
+# previous tag attached as <tag>.txt. pravenc-rag finds new tags by itself (its
+# corpus-update workflow) and makes its own list, starting from its indexed version.
+
 on:
   push:
     tags: ['v*']
+
+permissions:
+  contents: write            # to create the release
 
 jobs:
   manifest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0            # full history + tags, needed to diff tags
 
@@ -16,18 +23,21 @@ jobs:
         run: |
           set -euo pipefail
           CUR="${GITHUB_REF_NAME}"
-          PREV="$(git describe --tags --abbrev=0 "${CUR}^" 2>/dev/null || true)"
-          mkdir -p updates
+          PREV="$(git describe --tags --match 'v*' --abbrev=0 "${CUR}^" 2>/dev/null || true)"
+          OUT="${RUNNER_TEMP}/${CUR}.txt"
           if [ -z "${PREV}" ]; then
             # first release: treat every article as Added
-            git ls-files articles/ | sed 's/^/A\t/' > "updates/${CUR}.txt"
+            git ls-files articles/ | sed 's/^/A\t/' > "${OUT}"
           else
-            git diff --name-status "${PREV}..${CUR}" -- articles/ > "updates/${CUR}.txt"
+            git diff --name-status --no-renames "${PREV}..${CUR}" -- articles/ > "${OUT}"
           fi
-          echo "----- updates/${CUR}.txt -----"
-          cat "updates/${CUR}.txt"
+          count() { grep -c "^$1" "${OUT}" || true; }
+          echo "Since ${PREV:-the beginning}: $(count A) new, $(count M) changed and $(count D) deleted articles, listed in ${CUR}.txt." \
+            | tee "${RUNNER_TEMP}/notes.md" >> "${GITHUB_STEP_SUMMARY}"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: update-manifest-${{ github.ref_name }}
-          path: updates/*.txt
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" "${RUNNER_TEMP}/${GITHUB_REF_NAME}.txt" \
+            --verify-tag --title "${GITHUB_REF_NAME}" --notes-file "${RUNNER_TEMP}/notes.md"

@@ -12,7 +12,7 @@ This repository contains the articles published in the [electronic version of th
 | [scripts/](scripts/) | All Python scripts (scraping pipeline, conversion of legacy fonts to Unicode, and utilities). |
 | [data/](data/) | The character mappings the converter reads (one JSON file per font), the link cache, and a stylesheet and example page for Church Slavonic. |
 | [data/char-maps/](data/char-maps/) | The mapping sheets, one per legacy font, that the JSON files are built from, with the tables for SVG words and right-to-left word order. |
-| [.github/workflows/](.github/workflows/) | CI: emits a manifest of changed articles on each release tag. |
+| [.github/workflows/](.github/workflows/) | CI: publishes a release with a list of changed articles for each version tag. |
 
 ## Article format
 
@@ -114,7 +114,7 @@ Pushing a tag beginning with `v` triggers it:
 git tag v2026.07 && git push origin v2026.07
 ```
 
-The workflow diffs `articles/` between the previous `v*` tag and the new one, and writes the result to `updates/<tag>.txt`, one line per changed article in `git diff --name-status` form:
+The workflow diffs `articles/` between the previous `v*` tag and the new one, and writes the result to `<tag>.txt`, one line per changed article in `git diff --name-status` form:
 
 ```
 A	articles/153375.md
@@ -124,7 +124,7 @@ D	articles/150025.md
 
 where `A` is added, `M` modified, and `D` deleted. On the very first tag there is no previous one to diff against, so every article is listed as added.
 
-The file is uploaded as a build artifact named `update-manifest-<tag>`, rather than committed back to the repository. It is consumed by the separate [pravenc-rag](https://github.com/typiconman/pravenc-rag) repository, which builds a retrieval layer over these articles: it downloads the manifest and runs `pravenc-index update` to re-index only the articles that actually changed. Note that GitHub expires build artifacts after a retention period (90 days by default), so a manifest should be collected reasonably soon after the release that produced it.
+The file is attached to a [release](https://github.com/slavonic/pravenc-md/releases) named after the tag, which the workflow creates. The separate [pravenc-rag](https://github.com/typiconman/pravenc-rag) repository, which builds a retrieval layer over these articles, does not need it: once a day it looks for a new tag here by itself, lists the articles changed since the version it last indexed, and opens a pull request with the update.
 
 ## Church Slavonic text
 
